@@ -20,7 +20,7 @@ if (typeof electron === 'string') {
   process.exit(0);
 }
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, nativeImage, globalShortcut, screen, shell } = electron;
+const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, nativeImage, globalShortcut, screen, shell, systemPreferences } = electron;
 const { exec, execFile, spawn, execSync } = require('child_process');
 const { routeCommandWithGroq, listChromeTabs, probeApiQuota } = require('./assistant');
 const tts = require('./tts');
@@ -28,6 +28,28 @@ const vision = require('./vision');
 const memory = require('./memory');
 const usage = require('./usage');
 const voiceProfile = require('./voice-profile');
+const macPlatform = require('./platform-mac');
+
+const isMac = process.platform === 'darwin';
+
+function getWindowIconPath() {
+  if (isMac) {
+    const macIcon = path.join(__dirname, 'icon-mac.png');
+    if (fs.existsSync(macIcon)) return macIcon;
+    const largeIcon = path.join(__dirname, 'icon-large.png');
+    if (fs.existsSync(largeIcon)) return largeIcon;
+    return path.join(__dirname, 'icon.png');
+  }
+  return path.join(__dirname, 'icon.ico');
+}
+
+function applyFloatingWindowBehavior(win, level = 2) {
+  if (!win || win.isDestroyed()) return;
+  win.setAlwaysOnTop(true, 'screen-saver', level);
+  if (isMac) {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
+}
 
 process.on('uncaughtException', (err) => {
   try { fs.appendFileSync(path.join(__dirname, 'main_crash.log'), `[UNCAUGHT] ${err.stack || err}\n`); } catch {}
@@ -68,6 +90,7 @@ let isMenuClosing = false;
 let isQuittingFlow = false;
 let tray = null;
 let lastTargetHwnd = 0;
+let lastTargetAppMac = '';
 let cursorTracker = null;
 let pointerWatchProc = null;
 let autoScrollTimer = null;
@@ -104,6 +127,14 @@ function startAutoScroll(direction = 'down', speed = 'slow') {
   notifyEyeAnim({ type: 'scroll-auto-start', direction: dir, speed: sp });
 
   autoScrollTimer = setInterval(() => {
+    if (isMac) {
+      if (autoScrollTickBusy) return;
+      autoScrollTickBusy = true;
+      macPlatform.scrollMac(dir, amount).finally(() => {
+        autoScrollTickBusy = false;
+      });
+      return;
+    }
     if (autoScrollTickBusy || !fs.existsSync(injPath)) return;
     autoScrollTickBusy = true;
     execFile(injPath, ['scroll', dir, String(amount)], { timeout: 1000 }, () => {
@@ -258,6 +289,10 @@ function saveConfig(config) {
 let appConfig = loadConfig();
 
 function setAutoStart(enable) {
+  if (isMac) {
+    app.setLoginItemSettings({ openAtLogin: !!enable });
+    return;
+  }
   const whisperExePath = path.join(__dirname, 'Whisper.exe');
   if (fs.existsSync(whisperExePath)) {
     app.setLoginItemSettings({
@@ -273,6 +308,9 @@ function setAutoStart(enable) {
 }
 
 function getAutoStartStatus() {
+  if (isMac) {
+    return app.getLoginItemSettings().openAtLogin;
+  }
   const whisperExePath = path.join(__dirname, 'Whisper.exe');
   if (fs.existsSync(whisperExePath)) {
     return app.getLoginItemSettings({ path: whisperExePath }).openAtLogin;
@@ -284,7 +322,8 @@ function getAutoStartStatus() {
 function createTrayIcon() {
   const iconPath = path.join(__dirname, 'icon.png');
   if (fs.existsSync(iconPath)) {
-    return nativeImage.createFromPath(iconPath);
+    const img = nativeImage.createFromPath(iconPath);
+    return isMac ? img.resize({ width: 18, height: 18 }) : img;
   }
   const svg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
@@ -313,7 +352,7 @@ function createWidget() {
     height: widgetSize,
     x: Math.round(x),
     y: Math.round(y),
-    icon: path.join(__dirname, 'icon.ico'),
+    icon: getWindowIconPath(),
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -328,7 +367,7 @@ function createWidget() {
     }
   });
 
-  widgetWindow.setAlwaysOnTop(true, 'screen-saver', 2);
+  applyFloatingWindowBehavior(widgetWindow, 2);
   widgetWindow.loadFile('widget.html');
 
   widgetWindow.on('closed', () => {
@@ -345,7 +384,7 @@ function createEyeWindow() {
     height: 64,
     x: wx + EYE_OFFSET_X,
     y: wy + EYE_OFFSET_Y,
-    icon: path.join(__dirname, 'icon.ico'),
+    icon: getWindowIconPath(),
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -360,7 +399,7 @@ function createEyeWindow() {
     }
   });
 
-  eyeWindow.setAlwaysOnTop(true, 'screen-saver', 2);
+  applyFloatingWindowBehavior(eyeWindow, 2);
   eyeWindow.loadFile('eye.html');
 
   eyeWindow.on('closed', () => {
@@ -392,7 +431,7 @@ function createBubbleWindow() {
     }
   });
 
-  bubbleWindow.setAlwaysOnTop(true, 'screen-saver', 3);
+  applyFloatingWindowBehavior(bubbleWindow, 3);
   bubbleWindow.loadFile('bubble.html');
 
   bubbleWindow.on('closed', () => {
@@ -440,6 +479,9 @@ function hideSpeechBubble() {
 function getGitExecutable() {
   const possiblePaths = [
     'git',
+    '/usr/bin/git',
+    '/opt/homebrew/bin/git',
+    '/usr/local/bin/git',
     path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Packages', 'Git.MinGit_Microsoft.Winget.Source_8wekyb3d8bbwe', 'cmd', 'git.exe'),
     'C:\\Program Files\\Git\\cmd\\git.exe',
     'C:\\Program Files (x86)\\Git\\cmd\\git.exe'
@@ -691,7 +733,7 @@ function createMenuWindow() {
     }
   });
 
-  menuWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+  applyFloatingWindowBehavior(menuWindow, 1);
   menuWindow.loadFile('menu.html');
 
   // Auto-hide popup menu smoothly when user clicks anywhere else (ignore rapid initial focus bounce)
@@ -790,7 +832,7 @@ function createSettingsWindow() {
     }
   });
 
-  settingsWindow.setAlwaysOnTop(true, 'screen-saver', 3);
+  applyFloatingWindowBehavior(settingsWindow, 3);
   settingsWindow.setMenu(null);
   settingsWindow.loadFile('settings.html');
 
@@ -847,6 +889,9 @@ function createOnboardingWindow() {
 }
 
 function createDesktopShortcut() {
+  if (isMac) {
+    return true;
+  }
   try {
     const targetExe = process.execPath;
     const desktopDir = path.join(process.env.USERPROFILE || process.env.HOME || '', 'Desktop');
@@ -1054,6 +1099,12 @@ function createTray() {
 
 // Target Window Tracker for Instant Auto-Paste
 function updateTargetWindow() {
+  if (isMac) {
+    macPlatform.getFrontmostAppName().then((appName) => {
+      if (appName) lastTargetAppMac = appName;
+    }).catch(() => {});
+    return;
+  }
   const injectorPath = path.join(__dirname, 'injector.exe');
   if (!fs.existsSync(injectorPath)) return;
   execFile(injectorPath, ['get'], (err, stdout) => {
@@ -1743,6 +1794,11 @@ ipcMain.handle('paste-text', async (event, text) => {
     widgetWindow.blur();
   }
 
+  if (isMac) {
+    await macPlatform.pasteWithCmdV(lastTargetAppMac);
+    return true;
+  }
+
   const injectorPath = path.join(__dirname, 'injector.exe');
   const args = lastTargetHwnd ? [lastTargetHwnd.toString()] : [];
 
@@ -1980,9 +2036,19 @@ ipcMain.handle('check-app-update', async () => {
 
       let downloadUrl = rel.html_url;
       if (Array.isArray(rel.assets)) {
-        const exeAsset = rel.assets.find(a => a.name.endsWith('.exe'));
-        if (exeAsset && exeAsset.browser_download_url) {
-          downloadUrl = exeAsset.browser_download_url;
+        if (isMac) {
+          const archTag = process.arch === 'arm64' ? 'arm64' : 'x64';
+          const macAsset = rel.assets.find(a => a.name.endsWith('.dmg') && a.name.includes(archTag))
+            || rel.assets.find(a => a.name.endsWith('.dmg'))
+            || rel.assets.find(a => a.name.endsWith('.zip') && a.name.toLowerCase().includes('mac'));
+          if (macAsset && macAsset.browser_download_url) {
+            downloadUrl = macAsset.browser_download_url;
+          }
+        } else {
+          const exeAsset = rel.assets.find(a => a.name.endsWith('.exe'));
+          if (exeAsset && exeAsset.browser_download_url) {
+            downloadUrl = exeAsset.browser_download_url;
+          }
         }
       }
 
@@ -2037,7 +2103,7 @@ ipcMain.handle('apply-app-update', async (event, { downloadUrl }) => {
     }
   }
 
-  if (downloadUrl && downloadUrl.endsWith('.exe')) {
+  if (!isMac && downloadUrl && downloadUrl.endsWith('.exe')) {
     try {
       const os = require('os');
       const https = require('https');
@@ -2231,7 +2297,17 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
-    app.setAppUserModelId('com.whisper.floatingwidget');
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.whisper.floatingwidget');
+    }
+    if (isMac) {
+      if (app.dock && typeof app.dock.hide === 'function') {
+        app.dock.hide();
+      }
+      if (systemPreferences && typeof systemPreferences.askForMediaAccess === 'function') {
+        systemPreferences.askForMediaAccess('microphone').catch(() => {});
+      }
+    }
     if (appConfig.autoStart) {
       setAutoStart(true);
     }

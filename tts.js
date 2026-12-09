@@ -1,8 +1,10 @@
 const { app } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+
+const isMac = process.platform === 'darwin';
 
 const baseDir = __dirname.replace('app.asar', 'app.asar.unpacked');
 const piperDir = path.join(baseDir, 'piper');
@@ -29,7 +31,38 @@ function isModelAvailable(lang = 'id') {
 }
 
 function isAvailable() {
-  return isModelAvailable('id') || isModelAvailable('en');
+  return isModelAvailable('id') || isModelAvailable('en') || isMac;
+}
+
+function synthesizeWithMacSay(text, wavPath, lang = 'id') {
+  return new Promise((resolve) => {
+    const voiceArgs = lang === 'id' ? ['-v', 'Damayanti'] : [];
+    const args = [...voiceArgs, '-o', wavPath, '--data-format=LEI16@22050', text];
+    execFile('say', args, { timeout: 12000 }, (err) => {
+      if (err && voiceArgs.length > 0) {
+        // Fallback to default macOS voice if Damayanti is not installed
+        execFile('say', ['-o', wavPath, '--data-format=LEI16@22050', text], { timeout: 12000 }, (err2) => {
+          if (err2 || !fs.existsSync(wavPath)) return resolve(null);
+          try {
+            const buf = fs.readFileSync(wavPath);
+            try { fs.unlinkSync(wavPath); } catch {}
+            resolve(buf.toString('base64'));
+          } catch {
+            resolve(null);
+          }
+        });
+        return;
+      }
+      if (err || !fs.existsSync(wavPath)) return resolve(null);
+      try {
+        const buf = fs.readFileSync(wavPath);
+        try { fs.unlinkSync(wavPath); } catch {}
+        resolve(buf.toString('base64'));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
 }
 
 function sanitizeForSpeech(text) {
@@ -228,7 +261,12 @@ async function synthesizeWavBase64(rawText, langHint = 'auto') {
 
   const tempDir = app ? app.getPath('temp') : os.tmpdir();
   const wavPath = path.join(tempDir, `wis-tts-${chosenLang}-${Date.now()}-${Math.floor(Math.random() * 10000)}.wav`);
-  const b64 = await getWorker(chosenLang).synthesize(spokenText, wavPath);
+  let b64 = null;
+  if (isModelAvailable(chosenLang)) {
+    b64 = await getWorker(chosenLang).synthesize(spokenText, wavPath);
+  } else if (isMac) {
+    b64 = await synthesizeWithMacSay(spokenText, wavPath, chosenLang);
+  }
 
   if (b64 && clean.length < 50) {
     ttsCache.set(cacheKey, b64);

@@ -4,7 +4,23 @@ Dokumen ini mencatat seluruh riwayat pembaruan sistem **Whisper Floating Widget*
 
 ---
 
-## [v1.3.5] - 2026-11-28 (Pembaruan Terkini)
+## [v1.4.0] - 2026-12-09 (Pembaruan Terkini)
+
+### 🍎 Dukungan Penuh macOS (Apple Silicon `arm64` & Intel `x64`):
+- **Cross-Platform macOS Native Helper (`platform-mac.js`):** Menambahkan modul native macOS tanpa dependensi eksternal menggunakan AppleScript (`osascript`) dan CoreGraphics JXA (`CGEvent`) untuk mendukung:
+  - Auto-Paste instan (`Cmd+V`) ke aplikasi yang sedang aktif, lengkap dengan pelacakan aplikasi terdepan (`getFrontmostAppName`).
+  - Klik visual (`vision_click`), ketik visual (`vision_click_and_type`), gulir layar (`scroll` / `auto-scroll`), zoom, dan pintasan keyboard (`hotkey` dengan pemetaan otomatis `Ctrl` -> `Cmd`).
+  - Kontrol jendela (`minimize`, `maximize`/`fullscreen`, `close`, `restore`), daftar aplikasi berjalan, peluncuran aplikasi macOS (`/Applications`, `~/Applications`, `open -a`), buka folder Trash, dan kontrol kecerahan layar.
+- **Voice TTS Native macOS (`tts.js`):** Menambahkan fallback suara TTS native macOS (`say` dengan suara Indonesia `Damayanti` / default sistem) ke format WAV agar asisten Wis tetap berbicara dengan sinkronisasi bibir (*lip-sync*) di macOS.
+- **Integrasi Floating Widget & Izin macOS (`main.js`):**
+  - Menyembunyikan ikon Dock (`app.dock.hide()`), menampilkan widget & asisten Wis di semua Spaces termasuk aplikasi fullscreen (`setVisibleOnAllWorkspaces`), serta meminta izin akses mikrofon (`askForMediaAccess('microphone')`).
+  - Mendukung Login Item (`app.setLoginItemSettings`) dan auto-update checker yang otomatis mendeteksi aset rilis `.dmg` / `.zip` sesuai arsitektur Mac (`arm64` / `x64`).
+- **Build & GitHub Releases Otomatis (`.github/workflows/build.yml` & `package.json`):**
+  - Menambahkan konfigurasi build macOS (`dmg` & `zip` untuk `arm64` dan `x64`) dengan ikon `icon-mac.png` (1024x1024) dan workflow GitHub Actions multi-platform (`windows-latest` + `macos-latest`) yang otomatis merilis installer Windows (`.exe`) dan macOS (`.dmg` / `.zip`) ke GitHub Releases pada setiap tag `v*`.
+
+---
+
+## [v1.3.5] - 2026-11-28
 
 ### 🐛 Perbaikan Startup & Default Provider:
 - **Stop Setup Wizard Muncul Ulang Saat Restart:** Di `main.js`, pengecekan `isFirstRun` kini mengenali konfigurasi yang sudah memiliki API Key (`apiKey`, `groqApiKey`, atau `providers`) dan `save-config` otomatis menandai `setupCompleted: true`. Dengan demikian, setelah laptop di-restart, hanya widget dan asisten Wis yang aktif — jendela **Whisper Agent Setup** tidak lagi muncul berulang-ulang.

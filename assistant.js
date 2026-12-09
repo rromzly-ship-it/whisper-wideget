@@ -7,7 +7,9 @@ const { captureDesktopWithGrid, locateTargetWithVision, inspectScreenWithVision,
 const memory = require('./memory');
 const usage = require('./usage');
 const { tryMatchFastSkill, getPromptSkillModules, listAllSkills } = require('./skills/index');
+const macPlatform = require('./platform-mac');
 
+const isMac = process.platform === 'darwin';
 const injectorPath = path.join(__dirname, 'injector.exe');
 const wordHelperPath = path.join(__dirname, 'word-helper.ps1');
 
@@ -47,6 +49,9 @@ function resolveAppPathFromRegistry(exeName) {
 }
 
 function launchExecutable(exeCmd) {
+  if (isMac) {
+    return macPlatform.launchMacApp(exeCmd);
+  }
   const resolved = resolveAppPathFromRegistry(exeCmd);
   if (resolved) {
     spawn(resolved, [], { detached: true, stdio: 'ignore' }).unref();
@@ -61,8 +66,8 @@ function launchExecutable(exeCmd) {
   return true;
 }
 
-// Built-in safe Windows commands/apps
-const BUILTIN_APPS = {
+// Built-in safe commands/apps (Windows & macOS)
+const BUILTIN_APPS_WIN = {
   'calculator': 'calc.exe',
   'kalkulator': 'calc.exe',
   'notepad': 'notepad.exe',
@@ -89,6 +94,43 @@ const BUILTIN_APPS = {
   'google chrome': 'chrome.exe',
   'edge': 'msedge.exe'
 };
+
+const BUILTIN_APPS_MAC = {
+  'calculator': 'Calculator',
+  'kalkulator': 'Calculator',
+  'notepad': 'TextEdit',
+  'catatan': 'Notes',
+  'paint': 'Preview',
+  'file explorer': 'Finder',
+  'explorer': 'Finder',
+  'finder': 'Finder',
+  'cmd': 'Terminal',
+  'command prompt': 'Terminal',
+  'powershell': 'Terminal',
+  'terminal': 'Terminal',
+  'task manager': 'Activity Monitor',
+  'control panel': 'System Settings',
+  'settings': 'System Settings',
+  'pengaturan windows': 'System Settings',
+  'snipping tool': 'Screenshot',
+  'screenshot': 'Screenshot',
+  'word': 'Microsoft Word',
+  'microsoft word': 'Microsoft Word',
+  'excel': 'Microsoft Excel',
+  'microsoft excel': 'Microsoft Excel',
+  'powerpoint': 'Microsoft PowerPoint',
+  'chrome': 'Google Chrome',
+  'google chrome': 'Google Chrome',
+  'safari': 'Safari',
+  'edge': 'Microsoft Edge',
+  'whatsapp': 'WhatsApp',
+  'telegram': 'Telegram',
+  'spotify': 'Spotify',
+  'code': 'Visual Studio Code',
+  'discord': 'Discord'
+};
+
+const BUILTIN_APPS = isMac ? BUILTIN_APPS_MAC : BUILTIN_APPS_WIN;
 
 // Short conversational memory across sequential voice commands
 const sessionMemory = {
@@ -122,7 +164,9 @@ function getSpecialFolders() {
     music: app.getPath('music'),
     videos: app.getPath('videos'),
     appdata: app.getPath('appData'),
-    localappdata: process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+    localappdata: isMac
+      ? path.join(os.homedir(), 'Library', 'Application Support')
+      : (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'))
   };
 }
 
@@ -155,6 +199,26 @@ function getInstalledApps() {
   }
 
   const appMap = new Map();
+  if (isMac) {
+    const macAppDirs = ['/Applications', path.join(os.homedir(), 'Applications'), '/System/Applications'];
+    for (const dir of macAppDirs) {
+      if (!dir || !fs.existsSync(dir)) continue;
+      try {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.name.endsWith('.app')) {
+            const cleanName = entry.name.replace(/\.app$/i, '').trim();
+            if (!appMap.has(cleanName.toLowerCase())) {
+              appMap.set(cleanName.toLowerCase(), { name: cleanName, path: path.join(dir, entry.name) });
+            }
+          }
+        }
+      } catch {}
+    }
+    cachedApps = Array.from(appMap.values());
+    cacheAppsTimestamp = now;
+    return cachedApps;
+  }
+
   const startMenuDirs = [
     path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs')
@@ -232,7 +296,53 @@ function findBestDocument(query, wordOnly = false) {
   return bestScore > 0 ? best : null;
 }
 
-function runInjector(args, timeoutMs = 4000) {
+async function runInjector(args = [], timeoutMs = 4000) {
+  if (isMac) {
+    try {
+      if (!Array.isArray(args) || args.length === 0) {
+        const ok = await macPlatform.pasteWithCmdV();
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      const cmd = args[0];
+      if (cmd === 'mouse_click') {
+        const btn = args[3] === 'right' ? 'right' : 'left';
+        const dbl = args[3] === 'double';
+        const ok = await macPlatform.clickAtMac(args[1], args[2], btn, dbl);
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'scroll') {
+        const ok = await macPlatform.scrollMac(args[1] || 'down', args[2] || 120);
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'scroll_at') {
+        const ok = await macPlatform.scrollMac(args[3] || 'down', 120, args[1], args[2]);
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'hotkey') {
+        const ok = await macPlatform.pressHotkeyMac(args[1]);
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'is_edit_focused') {
+        return { ok: true, stdout: 'OK' };
+      }
+      if (cmd === 'alt_tab') {
+        const ok = await macPlatform.pressHotkeyMac('ctrl+tab');
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'taskview') {
+        const ok = await macPlatform.pressHotkeyMac('ctrl+up');
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      if (cmd === 'window_control') {
+        const ok = await macPlatform.windowControlMac(args[1] || 'minimize');
+        return { ok, stdout: ok ? 'OK' : '' };
+      }
+      return { ok: false, stdout: '' };
+    } catch {
+      return { ok: false, stdout: '' };
+    }
+  }
+
   return new Promise((resolve) => {
     if (!fs.existsSync(injectorPath)) {
       resolve({ ok: false, stdout: '' });
@@ -245,6 +355,9 @@ function runInjector(args, timeoutMs = 4000) {
 }
 
 async function listRunningWindows() {
+  if (isMac) {
+    return await macPlatform.listRunningAppsMac();
+  }
   const res = await runInjector(['list'], 3000);
   if (!res.ok || !res.stdout) return [];
   try {
@@ -907,7 +1020,9 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
         ? String(step.clickType).toLowerCase()
         : 'left';
       return await glideAndActOnVisualTarget(desc, apiKey, runtimeCtx, async (coords, loc) => {
-        const res = await runInjector(['mouse_click', String(coords.physX), String(coords.physY), clickType], 3500);
+        const cx = isMac ? coords.targetDipX : coords.physX;
+        const cy = isMac ? coords.targetDipY : coords.physY;
+        const res = await runInjector(['mouse_click', String(cx), String(cy), clickType], 3500);
         return res.stdout === 'OK'
           ? { ok: true, message: `Mengklik ${loc.label || desc}` }
           : { ok: false, message: `Gagal mengklik ${loc.label || desc}` };
@@ -926,7 +1041,9 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       if (!text) return { ok: false, message: 'Teks yang ingin diketik kosong' };
       const shouldEnter = step.pressEnter !== false;
       return await glideAndActOnVisualTarget(desc, apiKey, runtimeCtx, async (coords, loc) => {
-        const clickRes = await runInjector(['mouse_click', String(coords.physX), String(coords.physY), 'left'], 3500);
+        const cx = isMac ? coords.targetDipX : coords.physX;
+        const cy = isMac ? coords.targetDipY : coords.physY;
+        const clickRes = await runInjector(['mouse_click', String(cx), String(cy), 'left'], 3500);
         if (clickRes.stdout !== 'OK') {
           return { ok: false, message: `Gagal mengklik ${loc.label || desc}` };
         }
@@ -953,7 +1070,9 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       if (desc && (dir === 'down' || dir === 'up')) {
         return await glideAndActOnVisualTarget(desc, apiKey, runtimeCtx, async (coords, loc) => {
           runtimeCtx.scrollController?.notifyEyeAnim?.({ type: 'scroll-single', direction: dir });
-          const res = await runInjector(['scroll_at', String(coords.physX), String(coords.physY), dir], 3500);
+          const cx = isMac ? coords.targetDipX : coords.physX;
+          const cy = isMac ? coords.targetDipY : coords.physY;
+          const res = await runInjector(['scroll_at', String(cx), String(cy), dir], 3500);
           return res.stdout === 'OK'
             ? { ok: true, message: `Menggulir ${loc.label || desc} ke ${dir === 'up' ? 'atas' : 'bawah'}` }
             : { ok: false, message: 'Gagal menggulir area layar' };
@@ -970,7 +1089,9 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       const target = visibleWindows.find(w => Number(w.hwnd) === Number(step.hwnd))
         || findMatchingRunningWindow(step.label || step.appName || '', visibleWindows);
       if (!target) return { ok: false, message: 'Jendela tidak ditemukan' };
-      const res = await runInjector(['focus', String(target.hwnd)]);
+      const res = isMac
+        ? { ok: await macPlatform.focusAppMac(target.process || target.title) }
+        : await runInjector(['focus', String(target.hwnd)]);
       if (res.ok) {
         memory.setActiveApp({ process: target.process, title: target.title });
       }
@@ -983,9 +1104,15 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       if (!target && (step.label || step.appName)) {
         target = findMatchingRunningWindow(step.label || step.appName, visibleWindows);
       }
+      const label = target ? (step.label || target.title) : 'jendela aktif';
+      if (isMac) {
+        const ok = await macPlatform.windowControlMac(op, target ? (target.process || target.title) : '');
+        return ok
+          ? { ok: true, message: `${op} ${label}` }
+          : { ok: false, message: `Gagal ${op} ${label}` };
+      }
       const hwndArg = target ? String(target.hwnd) : '0';
       const res = await runInjector(['window_control', op, hwndArg], 3000);
-      const label = target ? (step.label || target.title) : 'jendela aktif';
       return res.stdout === 'OK'
         ? { ok: true, message: `${op} ${label}` }
         : { ok: false, message: `Gagal ${op} ${label}` };
@@ -1004,6 +1131,10 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
     case 'open_folder': {
       const key = String(step.target || '').toLowerCase();
       if (key === 'recycle_bin') {
+        if (isMac) {
+          const trashErr = await shell.openPath(path.join(os.homedir(), '.Trash'));
+          return trashErr ? { ok: false, message: trashErr } : { ok: true, message: 'Membuka Trash' };
+        }
         spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref();
         return { ok: true, message: 'Membuka Recycle Bin' };
       }
@@ -1021,7 +1152,9 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       if (!step.forceNew) {
         const existingWin = findMatchingRunningWindow(requested, visibleWindows);
         if (existingWin) {
-          const focusRes = await runInjector(['focus', String(existingWin.hwnd)]);
+          const focusRes = isMac
+            ? { ok: await macPlatform.focusAppMac(existingWin.process || existingWin.title) }
+            : await runInjector(['focus', String(existingWin.hwnd)]);
           logAssistant(`Reused existing Alt-Tab window hwnd=${existingWin.hwnd} proc=${existingWin.process} title="${existingWin.title}" ok=${focusRes.ok}`);
           if (focusRes.ok) {
             memory.setActiveApp({ process: existingWin.process, title: existingWin.title });
@@ -1210,6 +1343,10 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
       }
       const delta = Number(step.delta || 0);
 
+      if (isMac) {
+        return macPlatform.setBrightnessMac(target, delta);
+      }
+
       const psCmd = (target !== null)
         ? `Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout = [uint32]1; Brightness = [byte]${target}}`
         : `$cur = (Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness).CurrentBrightness; $new = [Math]::Max(10, [Math]::Min(100, $cur + (${delta}))); Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout = [uint32]1; Brightness = [byte]$new}`;
@@ -1247,6 +1384,10 @@ async function executeStep(step, visibleWindows, installedApps, chromeTabs, apiK
         target = Math.max(0, Math.min(100, Math.round(Number(step.value))));
       }
       const delta = Number(step.delta || 0);
+
+      if (isMac) {
+        return macPlatform.setBrightnessMac(target, delta);
+      }
 
       const psCmd = (target !== null)
         ? `Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout = [uint32]1; Brightness = [byte]${target}}`

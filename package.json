@@ -1,12 +1,14 @@
 {
   "name": "whisper-floating-widget",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "description": "Floating Voice-to-Text widget powered by Whisper & Groq API",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win nsis",
+    "build:mac": "electron-builder --mac dmg zip",
     "dist": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg zip",
     "dist:portable": "electron-builder --win portable",
     "sync": "node sync.js",
     "check-update": "node sync.js --check"
@@ -44,6 +46,51 @@
       "artifactName": "${productName}-Setup-${version}.${ext}",
       "uninstallDisplayName": "Whisper Widget",
       "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "icon-mac.png",
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "files": [
+        "**/*",
+        "!dist/**",
+        "!scratch/**",
+        "!*.log",
+        "!config.json",
+        "!voice-profile.json",
+        "!piper/**",
+        "!injector.exe",
+        "!paste.exe",
+        "!Whisper.exe",
+        "!*.bat",
+        "!*.vbs",
+        "!*.cs",
+        "!*.ps1"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Whisper Floating Widget membutuhkan akses mikrofon untuk dikte suara dan asisten Wis.",
+        "NSAppleEventsUsageDescription": "Whisper Floating Widget membutuhkan izin otomatisasi untuk menempelkan teks (auto-paste) dan mengontrol aplikasi."
+      }
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "files": [
       "**/*",
