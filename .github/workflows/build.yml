@@ -19,18 +19,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
       - name: Build Windows NSIS Installer
         run: |
-          if (Test-Path "certs/arss-codesign.pfx") {
-            npm run build
-          } else {
-            npx electron-builder --win nsis -c.win.signtoolOptions=null
+          if (!(Test-Path "certs/arss-codesign.pfx")) {
+            node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); if(p.build&&p.build.win) delete p.build.win.signtoolOptions; fs.writeFileSync('package.json', JSON.stringify(p,null,2));"
           }
+          npm run build -- --publish never
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
@@ -50,13 +49,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
       - name: Build macOS DMG & ZIP (Apple Silicon arm64 & Intel x64)
-        run: npm run build:mac
+        run: npm run build:mac -- --publish never
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4

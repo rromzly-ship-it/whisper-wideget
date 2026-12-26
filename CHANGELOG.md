@@ -4,7 +4,15 @@ Dokumen ini mencatat seluruh riwayat pembaruan sistem **Whisper Floating Widget*
 
 ---
 
-## [v1.4.0] - 2026-12-09 (Pembaruan Terkini)
+## [v1.4.1] - 2026-12-26 (Pembaruan Terkini)
+
+### 🔧 Perbaikan GitHub Actions Multi-Platform Release:
+- Menambahkan `--publish never` pada perintah `electron-builder` di `.github/workflows/build.yml` agar tidak gagal mencari `GH_TOKEN` saat build tag `v*` (karena upload rilis ditangani oleh job `release` menggunakan `softprops/action-gh-release`).
+- Menangani `signtoolOptions` di Windows runner saat file sertifikat lokal `.pfx` tidak ada di repositori.
+
+---
+
+## [v1.4.0] - 2026-12-09
 
 ### 🍎 Dukungan Penuh macOS (Apple Silicon `arm64` & Intel `x64`):
 - **Cross-Platform macOS Native Helper (`platform-mac.js`):** Menambahkan modul native macOS tanpa dependensi eksternal menggunakan AppleScript (`osascript`) dan CoreGraphics JXA (`CGEvent`) untuk mendukung:
