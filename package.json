@@ -1,14 +1,14 @@
 {
   "name": "whisper-floating-widget",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Floating Voice-to-Text widget powered by Whisper & Groq API",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win nsis",
-    "build:mac": "electron-builder --mac dmg zip",
+    "build:mac": "electron-builder --mac dmg zip --x64 --arm64",
     "dist": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg zip",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
     "dist:portable": "electron-builder --win portable",
     "sync": "node sync.js",
     "check-update": "node sync.js --check"
@@ -66,6 +66,7 @@
       ],
       "icon": "icon-mac.png",
       "category": "public.app-category.productivity",
+      "minimumSystemVersion": "11.0.0",
       "identity": null,
       "hardenedRuntime": false,
       "files": [
@@ -90,6 +91,9 @@
       }
     },
     "dmg": {
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+    },
+    "zip": {
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "files": [
