@@ -1,6 +1,6 @@
 {
   "name": "whisper-floating-widget",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Floating Voice-to-Text widget powered by Whisper & Groq API",
   "main": "main.js",
   "scripts": {
@@ -67,6 +67,7 @@
       "icon": "icon-mac.png",
       "category": "public.app-category.productivity",
       "minimumSystemVersion": "11.0.0",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "identity": null,
       "hardenedRuntime": false,
       "files": [
@@ -91,9 +92,6 @@
       }
     },
     "dmg": {
-      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
-    },
-    "zip": {
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
     },
     "files": [

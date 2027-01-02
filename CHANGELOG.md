@@ -4,12 +4,12 @@ Dokumen ini mencatat seluruh riwayat pembaruan sistem **Whisper Floating Widget*
 
 ---
 
-## [v1.4.2] - 2027-01-02 (Pembaruan Terkini)
+## [v1.4.3] - 2027-01-02 (Pembaruan Terkini)
 
 ### 🍎 Dukungan Penuh macOS Intel (`x64`) & Kompatibilitas macOS 11+ (Termasuk Sonoma 14.5+):
-- **Build Dual Architecture (`--x64 --arm64`):** Memperbaiki script `build:mac` di `package.json` agar secara eksplisit membangun installer untuk **Intel Mac (`x64`)** (seperti MacBook Pro 2019 Intel Core i9) sekaligus **Apple Silicon (`arm64`)**.
-- **Minimum OS Compatibility (`minimumSystemVersion: 11.0.0`):** Menetapkan dukungan resmi mulai macOS 11 Big Sur, Monterey 12, Ventura 13, **Sonoma 14.5+**, hingga Sequoia 15+.
-- **Penamaan Aset Konsisten:** Menyelaraskan nama artefak `.dmg` dan `.zip` menjadi `WhisperWidget-1.4.2-mac-x64.dmg` (Intel) dan `WhisperWidget-1.4.2-mac-arm64.dmg` (Apple Silicon).
+- **Build Dual Architecture (`--x64 --arm64`):** Membangun installer `.dmg` & `.zip` untuk **Intel Mac (`x64`)** (seperti MacBook Pro 2019 Intel Core i9) sekaligus **Apple Silicon (`arm64`)**.
+- **Minimum OS Compatibility (`minimumSystemVersion: 11.0.0`):** Kompatibel resmi mulai macOS 11 Big Sur, Monterey 12, Ventura 13, **Sonoma 14.5+**, hingga Sequoia 15+.
+- **Fix Schema `electron-builder`:** Memindahkan `artifactName` ke dalam blok `build.mac` agar lolos validasi skema `electron-builder` v26.
 
 ---
 
